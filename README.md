@@ -1,69 +1,44 @@
-# Hotspot Guard
+# Hotspot Guard v0.2
 
-A small Termux + root utility for viewing hotspot clients by friendly name and letter, and managing a local block list.
+Minimal Termux/root hotspot client monitor for Android builds where `dumpsys tethering` exposes the `Client Information` section.
 
-> **Compatibility note:** Android hotspot internals vary by manufacturer and Android version. Client names may be unavailable; those clients appear as `Unknown Device`. Blocking uses a MAC-based iptables rule and may not work on every tethering implementation. Test on your own hotspot.
+## Features
+- Connected count and lettered list
+- No IP or MAC shown in the interface
+- Reads live clients from `dumpsys tethering`
+- Remembers letters for previously seen clients
+- Custom friendly names saved locally
+- Live refresh mode
 
-## Display
+## Install
+After uploading files to the repository root:
 
-- Connected-client count
-- Lettered list (`A`, `B`, `C`...)
-- Device names only (no IP/MAC shown)
-- Refresh on demand
+```bash
+curl -fsSL https://raw.githubusercontent.com/slimanabumrahell/Hotspot-Guard/main/install.sh | bash
+source ~/.bashrc
+hg
+```
 
 ## Commands
 
 ```bash
 hg
-hg -r
-hg -b B
-hg -u B
-hg -l
+hg -w
+hg -n A "My tablet"
 hg -h
 ```
 
-- `hg` / `hg -r`: show current clients
-- `hg -b LETTER`: block a currently listed client
-- `hg -u LETTER`: remove the block for a client
-- `hg -l`: show blocked entries by letter and saved name
+`hg -w` refreshes every 3 seconds; Ctrl+C exits.
+`hg -n A "name"` assigns a local display name to the client currently mapped to A.
 
-Letters are assigned alphabetically by display name for each current scan. The internal mapping is stored privately in `~/.hotspot-guard/`; addresses are not printed by the interface.
+## Important
+This version is monitoring and name-labeling only. It does not implement blocking/unblocking yet. Android tethering firewall behavior is vendor-dependent; we will test detection and stable identity first before adding any network-control feature.
 
-## Install in Termux
+Client names are not exposed by the Android `Client Information` output in some builds, so the tool uses `Device A` etc. and lets you set local aliases.
 
-After publishing this repository under your GitHub username:
-
-```
-mkdir -p ~/bin && curl -fsSL https://raw.githubusercontent.com/slimanabumrahell/Hotspot-Guard/main/src/hg.py -o ~/bin/hg && chmod +x ~/bin/hg && echo 'export PATH="$HOME/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
-```
-
-Then:
-
-```bash
-hg
-```
-
-## Manual install
-
-```bash
-pkg install python -y
-mkdir -p ~/bin
-cp src/hg.py ~/bin/hg
-chmod +x ~/bin/hg
-echo 'export PATH="$HOME/bin:$PATH"' >> ~/.bashrc
-source ~/.bashrc
-```
-
-## Requirements
-
-- Termux
-- Root access (Magisk/SU) for reading tethering data and applying block rules
-- `iptables` available in root environment
+## Files
+- `src/hg.py`: main script
+- `install.sh`: installer
 
 ## Privacy
-
-The UI deliberately omits IP and MAC addresses. The script stores client identifiers locally so that block/unblock operations can work. Do not share the private state folder.
-
-## License
-
-MIT
+Client MAC addresses are used internally to maintain letter/name mapping and stored locally in `~/.hotspot-guard` with restricted file permissions. They are not printed in the user interface.
