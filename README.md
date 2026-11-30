@@ -18,22 +18,10 @@ Hotspot Guard lists devices connected to the Android Wi-Fi hotspot, assigns stab
 
 ## Install
 
-Extract the ZIP in Termux, enter the extracted directory, then run:
+A command for installing files used in Termux:
 
-```bash
-bash install.sh
 ```
-
-Make sure `$HOME/bin` is in your `PATH`. If it is not, add this to `~/.bashrc`:
-
-```bash
-export PATH="$HOME/bin:$PATH"
-```
-
-Reload the shell:
-
-```bash
-source ~/.bashrc
+mkdir -p "$HOME/tmp" && cd "$HOME/tmp" && curl -fL "https://github.com/slimanabumrahell/Hotspot-Guard/archive/refs/heads/main.zip" -o hg.zip && unzip -o hg.zip && cd Hotspot-Guard-main && bash install.sh && mkdir -p "$HOME/bin" && grep -qxF 'export PATH="$HOME/bin:$PATH"' "$HOME/.bashrc" 2>/dev/null || echo 'export PATH="$HOME/bin:$PATH"' >> "$HOME/.bashrc"; source "$HOME/.bashrc"
 ```
 
 ## Usage
