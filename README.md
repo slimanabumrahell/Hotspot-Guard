@@ -18,7 +18,7 @@ Hotspot Guard lists devices connected to the Android Wi-Fi hotspot, assigns stab
 
 ## Install
 
-A command for installing files used in Termux:
+Run this single command in Termux to download and install Hotspot Guard automatically:
 
 ```
 mkdir -p "$HOME/tmp" && cd "$HOME/tmp" && curl -fL "https://github.com/slimanabumrahell/Hotspot-Guard/archive/refs/heads/main.zip" -o hg.zip && unzip -o hg.zip && cd Hotspot-Guard-main && bash install.sh && mkdir -p "$HOME/bin" && grep -qxF 'export PATH="$HOME/bin:$PATH"' "$HOME/.bashrc" 2>/dev/null || echo 'export PATH="$HOME/bin:$PATH"' >> "$HOME/.bashrc"; source "$HOME/.bashrc"
