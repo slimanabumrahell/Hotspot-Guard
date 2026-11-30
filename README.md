@@ -1,44 +1,47 @@
-# Hotspot Guard v0.2
+# Hotspot Guard v0.3
 
-Minimal Termux/root hotspot client monitor for Android builds where `dumpsys tethering` exposes the `Client Information` section.
+A compact Termux + root utility to monitor devices connected to the Android hotspot using Android's `dumpsys tethering` client information.
 
 ## Features
-- Connected count and lettered list
-- No IP or MAC shown in the interface
-- Reads live clients from `dumpsys tethering`
-- Remembers letters for previously seen clients
-- Custom friendly names saved locally
-- Live refresh mode
+- Live connected-device count
+- Simple A, B, C… labels
+- Disconnected devices disappear from the current list
+- Optional friendly names stored locally
+- Auto-refresh view
+- No IP addresses or MAC addresses shown in the terminal
 
 ## Install
-After uploading files to the repository root:
+Once these files are committed to the repository's `main` branch:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/slimanabumrahell/Hotspot-Guard/main/install.sh | bash
 source ~/.bashrc
-hg
 ```
 
-## Commands
+## Usage
 
 ```bash
 hg
 hg -w
-hg -n A "My tablet"
+hg -n A "Tablet"
+hg --interval 5 -w
 hg -h
 ```
 
-`hg -w` refreshes every 3 seconds; Ctrl+C exits.
-`hg -n A "name"` assigns a local display name to the client currently mapped to A.
+`hg -w` refreshes every 3 seconds. Press Ctrl+C to stop.
+`hg -n A "Tablet"` saves a local friendly name for the currently mapped letter.
 
-## Important
-This version is monitoring and name-labeling only. It does not implement blocking/unblocking yet. Android tethering firewall behavior is vendor-dependent; we will test detection and stable identity first before adding any network-control feature.
+## Requirements
+- Termux
+- Python
+- Root access (Magisk or compatible `su`)
+- Android build that exposes tethering clients in `dumpsys tethering`
 
-Client names are not exposed by the Android `Client Information` output in some builds, so the tool uses `Device A` etc. and lets you set local aliases.
-
-## Files
-- `src/hg.py`: main script
-- `install.sh`: installer
+## Compatibility
+Android vendor builds can differ in tethering diagnostics. If client information is unavailable, the tool will report it rather than guessing from DHCP lease files.
 
 ## Privacy
-Client MAC addresses are used internally to maintain letter/name mapping and stored locally in `~/.hotspot-guard` with restricted file permissions. They are not printed in the user interface.
+Device identifiers are used internally for stable letter/name mapping and stored locally in `~/.hotspot-guard` with restrictive file permissions. They are not printed in the interface.
+
+## Scope
+This release is a monitor/name-labeling tool. It does not include client blocking or firewall changes.
