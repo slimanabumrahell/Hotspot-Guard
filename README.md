@@ -33,8 +33,7 @@ Letters are assigned alphabetically by display name for each current scan. The i
 
 After publishing this repository under your GitHub username:
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/USERNAME/Hotspot-Guard/main/install.sh | bash
+```mkdir -p ~/bin && curl -fsSL https://raw.githubusercontent.com/slimanabumrahell/Hotspot-Guard/main/src/hg.py -o ~/bin/hg && chmod +x ~/bin/hg && echo 'export PATH="$HOME/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
 ```
 
 Then:
