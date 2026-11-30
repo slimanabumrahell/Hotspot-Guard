@@ -1,0 +1,289 @@
+#!/data/data/com.termux/files/usr/bin/python
+# Hotspot Guard v0.6
+# Displays tethered clients and their DHCP hostnames.
+
+import argparse
+import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+STATE = Path.home() / ".hotspot-guard"
+MAP = STATE / "clients.json"
+NAMES = STATE / "names.json"
+DHCP_NAMES = STATE / "dhcp_names.json"
+MONITOR = STATE / "dhcp_names.py"
+PIDFILE = STATE / "dhcp_monitor.pid"
+MONITOR_LOG = STATE / "dhcp_monitor.log"
+
+VERSION = "0.6"
+
+C = {
+    "c": "\033[96m",
+    "g": "\033[92m",
+    "y": "\033[93m",
+    "r": "\033[91m",
+    "d": "\033[2m",
+    "b": "\033[1m",
+    "x": "\033[0m",
+}
+
+def color(value, code):
+    return C[code] + str(value) + C["x"]
+
+def load(path, default):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, type(default)) else default
+    except Exception:
+        return default
+
+def save(path, data):
+    STATE.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(
+        json.dumps(data, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    os.replace(tmp, path)
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+def monitor_running():
+    try:
+        pid = int(PIDFILE.read_text().strip())
+        cmdline = Path(f"/proc/{pid}/cmdline").read_bytes()
+        return str(MONITOR).encode() in cmdline
+    except Exception:
+        return False
+
+def start_monitor():
+    if monitor_running():
+        return True
+
+    if not MONITOR.exists():
+        print(color(f"DHCP monitor missing: {MONITOR}", "y"))
+        return False
+
+    try:
+        PIDFILE.unlink(missing_ok=True)
+        log = MONITOR_LOG.open("a", encoding="utf-8")
+        process = subprocess.Popen(
+            [sys.executable, str(MONITOR)],
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            close_fds=True,
+        )
+        log.close()
+
+        # The monitor writes its own PID only after initialization.
+        for _ in range(15):
+            time.sleep(0.2)
+            if monitor_running():
+                return True
+            if process.poll() is not None:
+                break
+
+        print(color("DHCP monitor did not start. Check:", "y"))
+        print(f"  {MONITOR_LOG}")
+        return False
+    except Exception as exc:
+        print(color(f"Could not start DHCP monitor: {exc}", "r"))
+        return False
+
+def stop_monitor():
+    try:
+        pid = int(PIDFILE.read_text().strip())
+        cmdline = Path(f"/proc/{pid}/cmdline").read_bytes()
+        if str(MONITOR).encode() not in cmdline:
+            raise ProcessLookupError
+        os.kill(pid, signal.SIGTERM)
+        PIDFILE.unlink(missing_ok=True)
+        print(color("DHCP name monitor stopped.", "y"))
+    except Exception:
+        PIDFILE.unlink(missing_ok=True)
+        print(color("DHCP name monitor is not running.", "y"))
+
+def get_clients():
+    try:
+        result = subprocess.run(
+            ["su", "-c", "dumpsys tethering"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except Exception as exc:
+        print(color(f"Root error: {exc}", "r"))
+        return None
+
+    if result.returncode != 0:
+        print(color("Root permission or dumpsys error.", "r"))
+        if result.stderr.strip():
+            print(result.stderr.strip())
+        return None
+
+    marker = "Client Information:"
+    if marker not in result.stdout:
+        print(color("Client Information unavailable.", "y"))
+        return []
+
+    section = result.stdout.split(marker, 1)[1]
+    pattern = (
+        r"client:\s*/?([0-9a-fA-F:.]+)\s*"
+        r"\(([0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5})\)"
+    )
+
+    clients, seen = [], set()
+    for ip, mac in re.findall(pattern, section):
+        mac = mac.lower()
+        if mac in seen:
+            continue
+        seen.add(mac)
+        clients.append({"mac": mac, "ip": ip})
+    return clients
+
+def letter(index):
+    result = ""
+    index += 1
+    while index:
+        index, remainder = divmod(index - 1, 26)
+        result = chr(65 + remainder) + result
+    return result
+
+def get_labels(clients):
+    old = load(MAP, {})
+    reverse = {
+        str(mac).lower(): str(label).upper()
+        for label, mac in old.items()
+        if isinstance(label, str) and isinstance(mac, str)
+    }
+    used = set(reverse.values())
+
+    for client in clients:
+        mac = client["mac"]
+        if mac not in reverse:
+            index = 0
+            while letter(index) in used:
+                index += 1
+            reverse[mac] = letter(index)
+            used.add(letter(index))
+
+    # Keep mappings for disconnected devices so their letters remain stable.
+    save(MAP, {label: mac for mac, label in reverse.items()})
+    return {reverse[client["mac"]]: client for client in clients}
+
+def discover_name(ip):
+    if not ip:
+        return None
+    try:
+        socket.setdefaulttimeout(1.5)
+        hostname = socket.gethostbyaddr(ip)[0]
+        hostname = hostname.strip().rstrip(".").split(".")[0]
+        if not hostname or re.fullmatch(r"[0-9.]+", hostname):
+            return None
+        return hostname[:40]
+    except Exception:
+        return None
+
+def device_name(client, saved_names, dhcp_names):
+    mac = client["mac"]
+
+    # Manual labels override automatically discovered names.
+    custom = saved_names.get(mac)
+    if isinstance(custom, str) and custom.strip():
+        return custom.strip()[:40]
+
+    dhcp = dhcp_names.get(mac)
+    if isinstance(dhcp, str) and dhcp.strip():
+        return dhcp.strip()[:40]
+
+    return discover_name(client.get("ip")) or "Unknown Device"
+
+def show():
+    start_monitor()
+    clients = get_clients()
+    if clients is None:
+        return
+
+    labels = get_labels(clients)
+    names = load(NAMES, {})
+    dhcp_names = load(DHCP_NAMES, {})
+
+    print()
+    print(color(f"  HOTSPOT GUARD v{VERSION}", "c"))
+    print(color(f"  Connected now: {len(labels)}", "b"))
+    print(color("  ─────────────────────────", "d"))
+
+    if not labels:
+        print(color("  No connected devices.", "y"))
+    else:
+        for label, client in sorted(labels.items()):
+            name = device_name(client, names, dhcp_names)
+            print(f"  {color(label, 'g')}  {name}")
+
+    print(color("  ─────────────────────────", "d"))
+    print("  hg             Refresh")
+    print("  hg -w          Live monitoring")
+    print("  hg -n A NAME   Rename device")
+    print("  hg --listener  Monitor status")
+    print("  hg --stop-listener  Stop DHCP monitor")
+    print()
+
+def rename(label, name):
+    label = label.upper()
+    mapping = load(MAP, {})
+    if label not in mapping:
+        print(color("Letter not found. Run hg first.", "y"))
+        return
+
+    names = load(NAMES, {})
+    mac = mapping[label]
+    names[mac] = name.strip()[:40]
+    save(NAMES, names)
+    print(color(f"Custom name saved for {label}.", "g"))
+
+def watch(interval):
+    try:
+        while True:
+            os.system("clear")
+            show()
+            time.sleep(max(2, interval))
+    except KeyboardInterrupt:
+        print("\nMonitoring stopped.")
+
+def main():
+    parser = argparse.ArgumentParser(description="Hotspot Guard - hotspot client monitor")
+    parser.add_argument("-w", "--watch", action="store_true", help="Live monitoring")
+    parser.add_argument("-n", "--name", nargs=2, metavar=("LETTER", "NAME"),
+                        help="Set a custom name for a device")
+    parser.add_argument("--interval", type=int, default=3, help="Refresh interval")
+    parser.add_argument("--stop-listener", action="store_true", help="Stop DHCP monitor")
+    parser.add_argument("--listener", action="store_true", help="Show DHCP monitor status")
+    args = parser.parse_args()
+
+    STATE.mkdir(parents=True, exist_ok=True)
+
+    if args.stop_listener:
+        stop_monitor()
+    elif args.listener:
+        print(color("Running", "g") if monitor_running() else color("Stopped", "y"))
+        if MONITOR_LOG.exists():
+            print(f"Log: {MONITOR_LOG}")
+    elif args.name:
+        rename(*args.name)
+    elif args.watch:
+        watch(args.interval)
+    else:
+        show()
+
+if __name__ == "__main__":
+    main()

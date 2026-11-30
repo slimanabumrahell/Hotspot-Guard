@@ -1,20 +1,38 @@
-# Hotspot Guard v0.3
+# Hotspot Guard
 
-A compact Termux + root utility to monitor devices connected to the Android hotspot using Android's `dumpsys tethering` client information.
+**Version:** 0.6  
+**Platform:** Android + Termux  
+**Requirement:** Root access (Magisk or equivalent)
+
+Hotspot Guard lists devices connected to the Android Wi-Fi hotspot, assigns stable letter labels, and learns device hostnames from DHCP requests.
 
 ## Features
-- Live connected-device count
-- Simple A, B, C… labels
-- Disconnected devices disappear from the current list
-- Optional friendly names stored locally
-- Auto-refresh view
-- No IP addresses or MAC addresses shown in the terminal
+
+- Lists currently connected hotspot clients.
+- Assigns stable labels (`A`, `B`, `C`...) based on saved MAC mappings.
+- Learns hostnames advertised by clients through DHCP.
+- Keeps learned hostnames in `~/.hotspot-guard/dhcp_names.json`.
+- Allows custom names that take priority over discovered DHCP names.
+- Preserves existing device data during installation.
+- Optional live refresh.
 
 ## Install
-Once these files are committed to the repository's `main` branch:
+
+Extract the ZIP in Termux, enter the extracted directory, then run:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/slimanabumrahell/Hotspot-Guard/main/install.sh | bash
+bash install.sh
+```
+
+Make sure `$HOME/bin` is in your `PATH`. If it is not, add this to `~/.bashrc`:
+
+```bash
+export PATH="$HOME/bin:$PATH"
+```
+
+Reload the shell:
+
+```bash
 source ~/.bashrc
 ```
 
@@ -22,26 +40,53 @@ source ~/.bashrc
 
 ```bash
 hg
-hg -w
-hg -n A "Tablet"
-hg --interval 5 -w
-hg -h
 ```
 
-`hg -w` refreshes every 3 seconds. Press Ctrl+C to stop.
-`hg -n A "Tablet"` saves a local friendly name for the currently mapped letter.
+Live refresh:
 
-## Requirements
-- Termux
-- Python
-- Root access (Magisk or compatible `su`)
-- Android build that exposes tethering clients in `dumpsys tethering`
+```bash
+hg -w
+```
 
-## Compatibility
-Android vendor builds can differ in tethering diagnostics. If client information is unavailable, the tool will report it rather than guessing from DHCP lease files.
+Set a custom name for a letter:
 
-## Privacy
-Device identifiers are used internally for stable letter/name mapping and stored locally in `~/.hotspot-guard` with restrictive file permissions. They are not printed in the interface.
+```bash
+hg -n A My-Phone
+```
 
-## Scope
-This release is a monitor/name-labeling tool. It does not include client blocking or firewall changes.
+Check the DHCP listener:
+
+```bash
+hg --listener
+```
+
+Stop the DHCP listener:
+
+```bash
+hg --stop-listener
+```
+
+## Data files
+
+All data is stored in:
+
+```text
+~/.hotspot-guard/
+```
+
+| File | Purpose |
+|---|---|
+| `clients.json` | Stable letter-to-MAC mapping |
+| `names.json` | User-defined device names |
+| `dhcp_names.json` | Automatically learned DHCP hostnames |
+| `dhcp_names.py` | DHCP hostname listener |
+| `dhcp_monitor.log` | Listener diagnostics |
+
+**Important:** The installer does not replace existing JSON databases.
+
+## Notes
+
+- A device name is learned only when the device sends a DHCP packet containing a hostname while the listener is active.
+- Devices that do not advertise a hostname may remain `Unknown Device`.
+- DHCP hostname reporting depends on the client device and its network settings.
+- This release focuses on device discovery and naming. Blocking/unblocking is not included until the device-specific tethering firewall method is tested separately.
